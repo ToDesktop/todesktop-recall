@@ -58,9 +58,10 @@ export type EventTypeToPayloadMap = {
 /**
  * A permission understood by {@link requestPermission}.
  *
- * macOS requires the corresponding system consent flows. Windows reports permission requests as granted,
- * but `browser-automation` must still be requested to enable Google Meet Raw Media. On Windows it resets
- * whenever the SDK process exits, including automatic restarts after an unexpected exit, so request it
+ * macOS requires the corresponding system consent flows. Windows reports ordinary permission requests as granted,
+ * but `browser-automation` and `teams-automation` must still be requested to enable Google Meet
+ * and Teams Raw Media respectively. On Windows they reset whenever the SDK process exits, including
+ * automatic restarts after an unexpected exit, so request them
  * again after each start.
  *
  * `teams-automation`, `browser-automation`, and `zoom-raw-media` enable Raw Media and must be requested from an
@@ -88,7 +89,7 @@ export type Permission =
  * On Windows, resets whenever the SDK process exits; request it again after each start.
  */
  | 'browser-automation'
-/** Configure Zoom for Raw Media. macOS only. Zoom may restart. */
+/** Configure Zoom for Raw Media. On Windows, requires ARM64 or x64 Zoom with a supported proxy function. Zoom may restart. */
  | 'zoom-raw-media';
 /** Identifies a meeting or prepared desktop-audio source known to the SDK. */
 export interface RecallAiSdkWindow {
@@ -408,8 +409,8 @@ export declare function dumpAllApplications(): Promise<any>;
  * {@link prepareDesktopAudioRecording}.
  *
  * Supported on macOS and Windows. `windowId` must come from the SDK and `uploadToken` must come
- * from a newly created Desktop SDK Upload. On supported meeting platforms, including Google Meet
- * in Chrome or Edge on Windows ARM64 and x64, the SDK uses Raw Media when it is enabled and available; otherwise
+ * from a newly created Desktop SDK Upload. On supported meeting platforms, including Zoom on Windows
+ * and Google Meet in Chrome or Edge on Windows ARM64 and x64, the SDK uses Raw Media when it is enabled and available; otherwise
  * it records locally. Resolve capture mode from `recording-started.rawMedia` rather than predicting
  * it from configuration. Integrators manage user approval for browser access in their application.
  *
@@ -428,7 +429,7 @@ export declare function startRecording(config: StartRecordingConfig): Promise<nu
  * Stops the active recording for a meeting or prepared desktop-audio source.
  *
  * Supported for local recordings on macOS and Windows and for Raw Media recordings on macOS and
- * Windows Google Meet in Chrome or Edge on ARM64 and x64. The returned promise confirms command handling, not completion of
+ * Windows Zoom, and Windows Google Meet in Chrome or Edge, on ARM64 and x64. The returned promise confirms command handling, not completion of
  * cloud artifact processing. Listen for `recording-ended` for capture completion and use Desktop
  * SDK Upload webhooks for final upload status.
  *
@@ -441,7 +442,7 @@ export declare function stopRecording({ windowId }: StopRecordingConfig): Promis
  * Pauses media capture for an active recording without ending the recording.
  *
  * Supported for local recordings on macOS and Windows and for Raw Media recordings on macOS and
- * Windows Google Meet in Chrome or Edge on ARM64 and x64. Use
+ * Windows Zoom, and Windows Google Meet in Chrome or Edge, on ARM64 and x64. Use
  * the same `windowId` that was passed to {@link startRecording}. Call {@link resumeRecording} to
  * continue the recording.
  *
@@ -454,7 +455,7 @@ export declare function pauseRecording({ windowId }: PauseRecordingConfig): Prom
  * Resumes media capture for a paused recording.
  *
  * Supported for local recordings on macOS and Windows and for Raw Media recordings on macOS and
- * Windows Google Meet in Chrome or Edge on ARM64 and x64. Use
+ * Windows Zoom, and Windows Google Meet in Chrome or Edge, on ARM64 and x64. Use
  * the same `windowId` that was passed to {@link startRecording}.
  *
  * @param config Paused recording ID.
@@ -466,7 +467,7 @@ export declare function resumeRecording({ windowId }: ResumeRecordingConfig): Pr
  * Sends a chat message through an active Desktop SDK Raw Media recording.
  *
  * Supported for Microsoft Teams Desktop and supported Chromium-based Google Meet browsers on
- * macOS, and for Google Meet in Chrome or Edge on Windows ARM64 and x64, when `recording-started.rawMedia` is `true`.
+ * macOS, and for Zoom on Windows and Google Meet in Chrome or Edge on Windows ARM64 and x64, when `recording-started.rawMedia` is `true`.
  * This method is not available for local recordings. The returned promise confirms that the
  * message was accepted and queued for the Raw Media connection; it does not confirm that the
  * meeting platform displayed it.
@@ -534,7 +535,9 @@ export declare function setDesktopAudioDevice(id: string | null, dir: AudioDevic
  * macOS may display a system prompt or open the relevant System Settings pane. Observe
  * `permission-status` for the resulting state; promise resolution does not by itself mean the user
  * granted access. Windows does not require these macOS permissions and reports requests as granted, except that
- * `browser-automation` enables Google Meet Raw Media only until the SDK process exits.
+ * `browser-automation` and `teams-automation` enable their respective Raw Media paths only until the SDK process exits.
+ * On Windows, `zoom-raw-media` reports the actual setup result through `permission-status`.
+ * Setup exits and relaunches Zoom, so request it before joining a meeting.
  *
  * Request `teams-automation`, `browser-automation`, and `zoom-raw-media` only from an explicit user interaction and
  * before a meeting starts. Automation setup may restart Teams or the supported default browser and

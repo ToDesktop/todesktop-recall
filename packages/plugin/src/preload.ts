@@ -157,8 +157,9 @@ export async function setDesktopAudioDevice(
 
 /**
  * Request a specific permission from the user
- * On Windows, request browser-automation from a user action before a meeting and
- * again after each SDK process start, including automatic restarts.
+ * On Windows, request browser-automation and teams-automation from a user action
+ * before a meeting and again after each SDK process start, including automatic restarts.
+ * Windows zoom-raw-media setup restarts Zoom; observe permission-status for its result.
  * @param permission The permission to request
  * @returns Promise resolving to permission request result
  */
@@ -212,7 +213,7 @@ export function addEventListener(eventType: RecallSdkEventType, callback: (data:
  * @returns Plugin version string
  */
 export function getVersion(): string {
-  return '1.3.24';
+  return '1.3.25';
 }
 
 /**
