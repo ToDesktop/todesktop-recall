@@ -1,4 +1,4 @@
-import RecallDesktopClient, { RecallDesktopClient as ClientClass, PermissionType } from '../src/index';
+import RecallDesktopClient, { RecallDesktopClient as ClientClass } from '../src/index';
 
 describe('RecallDesktopClient (smoke tests)', () => {
   const originalWindow = (global as any).window;
@@ -77,7 +77,10 @@ describe('RecallDesktopClient (smoke tests)', () => {
     expect(prep.data?.windowId).toBe('wd-1');
     expect(mockApi.prepareDesktopAudioRecording).toHaveBeenCalledWith({ source: 'system' });
 
-    await client.requestPermission('full-disk-access' as PermissionType);
+    await client.requestPermission('accessibility');
+    expect(calls.requestPermission).toEqual(['accessibility']);
+
+    await client.requestPermission('full-disk-access');
     expect(calls.requestPermission).toEqual(['full-disk-access']);
 
     await client.requestPermission('teams-automation');
