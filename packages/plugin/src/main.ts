@@ -34,7 +34,7 @@ import { recallSdkStore, setPluginContext } from "./store";
 import RecallAiSdk from "@recallai/desktop-sdk";
 
 class RecallDesktopMain {
-  private version = "1.3.25";
+  private version = "1.3.26";
   private isInitialized = false;
   private subscriptions: Map<RecallSdkEventType, Map<number, number>> =
     new Map();
@@ -489,7 +489,17 @@ class RecallDesktopMain {
       IPC_CHANNELS.REQUEST_PERMISSION,
       async (event, permission: PermissionType): Promise<ApiResponse> => {
         try {
-          await (RecallAiSdk.requestPermission as any)(permission);
+          if (
+            permission === "accessibility-teams" ||
+            permission === "accessibility-zoom" ||
+            permission === "accessibility-browser"
+          ) {
+            return {
+              success: false,
+              message: `${permission} is a status-only permission. Request accessibility instead.`,
+            };
+          }
+          await RecallAiSdk.requestPermission(permission);
           return {
             success: true,
             message: `Permission request sent for ${permission}`,

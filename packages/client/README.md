@@ -114,7 +114,7 @@ await recallDesktop.startRecording(windowId, uploadToken, {
 
 Omitting `disableRawMedia`, or setting it to `false`, leaves Raw Media available when the workspace, platform, and permissions support it. It does not force Raw Media to activate. Read `rawMedia` on the `recording-started` event to determine which capture mode actually started.
 
-Google Meet on Windows ARM64 and x64 has full Raw Media support in Chrome and Microsoft Edge with SDK 2.0.46+. After initializing the SDK, your app must call `requestPermission("browser-automation")` from an explicit user action before the meeting. This permission resets whenever the SDK process exits, including automatic restarts after an unexpected exit, so request it again after each start. Earlier SDK versions provided beta support in Chrome (2.0.43+) and Edge (2.0.45+) with an upstream opt-in feature flag.
+Google Meet on Windows ARM64 and x64 has full Raw Media support in Chrome and Microsoft Edge with SDK 2.0.46+. After initializing the SDK, your app must call `requestPermission("browser-automation")` from an explicit user action before the meeting. SDK 2.0.48+ remembers the grant for the host app across SDK restarts; with SDK 2.0.46–2.0.47, request it again after each SDK process start. Earlier SDK versions provided beta support in Chrome (2.0.43+) and Edge (2.0.45+) with an upstream opt-in feature flag.
 
 SDK 2.0.47+ also supports Raw Media for Zoom and Teams Desktop on Windows. Request `zoom-raw-media` or `teams-automation`, respectively, from an explicit user action before joining a meeting. See Permission Management below for setup requirements.
 
@@ -207,11 +207,15 @@ removePermissionListener();
 
 You can also request `teams-automation`, `browser-automation`, and `zoom-raw-media` through `requestPermission()`. Request them only from an explicit user interaction before joining a meeting. These permissions cannot be requested through the SDK's `acquirePermissionsOnStartup` option and are not included in the plugin's startup permission requests.
 
-On Windows, request `browser-automation` to enable Google Meet Raw Media (SDK 2.0.46+) or `teams-automation` to enable Teams Desktop Raw Media (SDK 2.0.47+), even though Windows reports ordinary permission requests as granted. Both permissions reset whenever the SDK process exits, so request the relevant permission again after each start, including automatic restarts.
+On Windows, request `browser-automation` to enable Google Meet Raw Media (SDK 2.0.46+) or `teams-automation` to enable Teams Desktop Raw Media (SDK 2.0.47+), even though Windows reports ordinary permission requests as granted. With SDK 2.0.48+, both grants are cached for the host app and restored across SDK restarts. Earlier versions require the relevant permission to be requested again after each SDK process start, including automatic restarts.
 
 The `zoom-raw-media` permission supports macOS with SDK 2.0.42+ and Windows with SDK 2.0.47+. Windows requires ARM64 or x64 Zoom with a supported proxy function. Windows setup exits and relaunches Zoom, so complete it before joining a meeting and observe `permission-status` for the actual setup result. On macOS, Zoom may also restart during setup.
 
 Google Meet Raw Media on macOS no longer requires screen capture, system audio, or microphone permissions with SDK 2.0.47+.
+
+With SDK 2.0.48+ on macOS 27.3+, requesting `accessibility` opens **System & App Protection Override**. For first-time setup, use the add (+) button to select the host app, then grant **Allow Anytime** for each installed meeting platform and the default browser. The aggregate `accessibility` status is granted only when all installed platforms have the required access. The SDK also checks access for the relevant platform before starting a local (non-Raw-Media) recording. Startup permission requests that include `accessibility` can open the same settings page.
+
+The `permission-status` event now includes `accessibility-teams`, `accessibility-zoom`, and `accessibility-browser` to report individual platform access; `accessibility-browser` tracks the default browser. These are observable statuses only: call `requestPermission("accessibility")` for setup. They report granted on earlier macOS releases and Windows. The exported `PermissionType` includes these statuses, while `RequestablePermissionType` excludes them and is used by `requestPermission()`. Direct IPC requests for these status-only values return an error with setup guidance.
 
 ## Backend Integration
 
@@ -370,6 +374,12 @@ Meeting windows from SDK 2.0.42+ may also include `process_name`: the hosting ap
   ```
 
   ## Changelog
+  - 1.3.26
+    - Updated `@recallai/desktop-sdk` from v2.0.47 to v2.0.48 in the plugin and client
+    - Added platform accessibility status types for macOS 27.3+ and a separate `RequestablePermissionType`; excluded status-only values from permission requests and startup options
+    - Added IPC validation for status-only permission requests and documented System & App Protection Override setup and per-platform recording checks
+    - Updated Windows automation permission guidance: SDK 2.0.48+ remembers browser and Teams grants for the host app across SDK restarts
+    - Pulled in Windows Zoom Raw Media startup fixes and diagnostics, Google Meet startup and capture improvements, and a macOS Teams Web meeting detection fix
   - 1.3.25
     - Updated `@recallai/desktop-sdk` from v2.0.46 to v2.0.47 in the plugin and client
     - Documented Windows Zoom and Teams Desktop Raw Media support, permission setup and restart requirements, and Windows Zoom chat support

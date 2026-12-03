@@ -60,9 +60,8 @@ export type EventTypeToPayloadMap = {
  *
  * macOS requires the corresponding system consent flows. Windows reports ordinary permission requests as granted,
  * but `browser-automation` and `teams-automation` must still be requested to enable Google Meet
- * and Teams Raw Media respectively. On Windows they reset whenever the SDK process exits, including
- * automatic restarts after an unexpected exit, so request them
- * again after each start.
+ * and Teams Raw Media respectively. On Windows, an explicit request is cached for the host
+ * application and restored when the SDK process restarts.
  *
  * `teams-automation`, `browser-automation`, and `zoom-raw-media` enable Raw Media and must be requested from an
  * explicit user action before a meeting. They cannot be included in
@@ -73,7 +72,7 @@ export type EventTypeToPayloadMap = {
  */
 export type Permission =
 /** Detect and interact with supported meeting application windows on macOS. */
-'accessibility'
+'accessibility' | 'accessibility-teams' | 'accessibility-zoom' | 'accessibility-browser'
 /** Capture a meeting window's video and system audio on macOS. */
  | 'screen-capture'
 /** Capture the local microphone on macOS. */
@@ -82,12 +81,9 @@ export type Permission =
  | 'system-audio'
 /** Read local meeting metadata used by supported legacy detection paths. */
  | 'full-disk-access'
-/** Prepare Microsoft Teams Desktop for Raw Media capture. macOS only. */
+/** Enable Teams Raw Media. On macOS, also prepare the Teams application. */
  | 'teams-automation'
-/**
- * Enable Google Meet Raw Media. On macOS, also prepare the supported default Chromium browser.
- * On Windows, resets whenever the SDK process exits; request it again after each start.
- */
+/** Enable Google Meet Raw Media. On macOS, also prepare the supported default Chromium browser. */
  | 'browser-automation'
 /** Configure Zoom for Raw Media. On Windows, requires ARM64 or x64 Zoom with a supported proxy function. Zoom may restart. */
  | 'zoom-raw-media';
@@ -124,8 +120,11 @@ export interface RecallAiSdkConfig {
      * macOS permissions to request while initializing. Do not use this option for Raw Media
      * automation permissions; request those separately from an explicit user interaction.
      * Ignored on Windows, where these permission flows are unnecessary.
+     * The macOS default includes accessibility, microphone, and screen capture. Pass an empty
+     * array to handle requests manually. On macOS 27.3+, including accessibility opens
+     * System & App Protection Override if an installed platform still needs access.
      */
-    acquirePermissionsOnStartup?: Exclude<Permission, 'teams-automation' | 'browser-automation' | 'zoom-raw-media'>[];
+    acquirePermissionsOnStartup?: Exclude<Permission, 'accessibility-teams' | 'accessibility-zoom' | 'accessibility-browser' | 'teams-automation' | 'browser-automation' | 'zoom-raw-media'>[];
     [key: string]: any;
 }
 /** Options used to start recording a detected meeting or prepared desktop-audio source. */
@@ -278,7 +277,13 @@ export interface PermissionsGrantedEvent {
 }
 /** Payload reporting the state of a Desktop Recording SDK permission. */
 export interface PermissionStatusEvent {
-    /** Permission whose state was checked or changed. */
+    /**
+     * The three platform accessibility names are observable through this event. Request
+     * `accessibility` to guide the user through setup. On macOS 27.3+, each installed
+     * platform needs “Allow Anytime” and `accessibility-browser` tracks the default browser.
+     * The aggregate `accessibility` status is granted when all installed platforms qualify.
+     * On earlier macOS releases and Windows, the three platform statuses report granted.
+     */
     permission: Permission;
     /** Convenience boolean equivalent to `status === "granted"`. */
     granted: boolean;
@@ -535,9 +540,13 @@ export declare function setDesktopAudioDevice(id: string | null, dir: AudioDevic
  * macOS may display a system prompt or open the relevant System Settings pane. Observe
  * `permission-status` for the resulting state; promise resolution does not by itself mean the user
  * granted access. Windows does not require these macOS permissions and reports requests as granted, except that
- * `browser-automation` and `teams-automation` enable their respective Raw Media paths only until the SDK process exits.
+ * `browser-automation` and `teams-automation` enable their respective Raw Media paths and are
+ * cached for the host application across SDK restarts.
  * On Windows, `zoom-raw-media` reports the actual setup result through `permission-status`.
  * Setup exits and relaunches Zoom, so request it before joining a meeting.
+ * On macOS 27.3+, requesting accessibility opens System & App Protection Override.
+ * The link includes the host app's bundle identifier when available so Settings can
+ * select its entry. For first-time setup, use the add (+) button to select the host app.
  *
  * Request `teams-automation`, `browser-automation`, and `zoom-raw-media` only from an explicit user interaction and
  * before a meeting starts. Automation setup may restart Teams or the supported default browser and
@@ -549,7 +558,7 @@ export declare function setDesktopAudioDevice(id: string | null, dir: AudioDevic
  * @see https://docs.recall.ai/docs/macos-permissions
  * @see https://docs.recall.ai/docs/desktop-recording-sdk-raw-media
  */
-export declare function requestPermission(permission: Permission): Promise<null>;
+export declare function requestPermission(permission: Exclude<Permission, 'accessibility-teams' | 'accessibility-zoom' | 'accessibility-browser'>): Promise<null>;
 /**
  * Registers an in-process listener for a Desktop Recording SDK event.
  *

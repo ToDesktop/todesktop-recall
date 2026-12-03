@@ -23,7 +23,7 @@ import {
   PauseRecordingRequest,
   ResumeRecordingRequest,
   UploadRecordingRequest,
-  PermissionType,
+  RequestablePermissionType,
   RecallSdkConfig,
   PrepareDesktopAudioRecordingConfig,
   PrepareDesktopAudioResponse,
@@ -157,13 +157,14 @@ export async function setDesktopAudioDevice(
 
 /**
  * Request a specific permission from the user
- * On Windows, request browser-automation and teams-automation from a user action
- * before a meeting and again after each SDK process start, including automatic restarts.
+ * On Windows, browser-automation and teams-automation grants are cached for the host
+ * app across SDK restarts. Request initial setup from a user action before a meeting.
  * Windows zoom-raw-media setup restarts Zoom; observe permission-status for its result.
+ * Platform accessibility statuses cannot be requested; request accessibility for setup.
  * @param permission The permission to request
  * @returns Promise resolving to permission request result
  */
-export async function requestPermission(permission: PermissionType): Promise<ApiResponse> {
+export async function requestPermission(permission: RequestablePermissionType): Promise<ApiResponse> {
   return ipcRenderer.invoke(IPC_CHANNELS.REQUEST_PERMISSION, permission);
 }
 
@@ -213,7 +214,7 @@ export function addEventListener(eventType: RecallSdkEventType, callback: (data:
  * @returns Plugin version string
  */
 export function getVersion(): string {
-  return '1.3.25';
+  return '1.3.26';
 }
 
 /**

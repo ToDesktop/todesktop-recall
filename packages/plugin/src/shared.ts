@@ -271,6 +271,9 @@ export interface LogEvent {
 // Permission types (mirror upstream)
 export type PermissionType =
   | "accessibility"
+  | "accessibility-teams"
+  | "accessibility-zoom"
+  | "accessibility-browser"
   | "screen-capture"
   | "microphone"
   | "system-audio"
@@ -278,6 +281,12 @@ export type PermissionType =
   | "teams-automation"
   | "browser-automation"
   | "zoom-raw-media";
+
+// Platform accessibility statuses are observable; request accessibility for setup.
+export type RequestablePermissionType = Exclude<
+  PermissionType,
+  "accessibility-teams" | "accessibility-zoom" | "accessibility-browser"
+>;
 
 // API Response types
 export interface ApiResponse<T = any> {
@@ -314,7 +323,7 @@ export class RecallSdkError extends Error {
 export interface SdkInitOptions {
   apiUrl: string;
   acquirePermissionsOnStartup?: Exclude<
-    PermissionType,
+    RequestablePermissionType,
     "teams-automation" | "browser-automation" | "zoom-raw-media"
   >[];
   restartOnError?: boolean;

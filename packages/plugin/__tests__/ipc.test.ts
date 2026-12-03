@@ -1,7 +1,7 @@
 import { ipcMain, ipcRenderer } from 'electron';
 import { EventEmitter } from 'events';
 import RecallAiSdk from '@recallai/desktop-sdk';
-import { RecallDesktopClient } from '../../client/src/index';
+import { RecallDesktopClient, PermissionType } from '../../client/src/index';
 import { recallDesktopMain } from '../src/main';
 import * as preload from '../src/preload';
 import { IPC_CHANNELS } from '../src/shared';
@@ -18,6 +18,7 @@ jest.mock('@recallai/desktop-sdk', () => ({
     sendChatMessage: jest.fn(),
     listDevices: jest.fn(),
     setDesktopAudioDevice: jest.fn(),
+    requestPermission: jest.fn(),
     addEventListener: jest.fn(),
   },
 }));
@@ -36,7 +37,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   jest.clearAllMocks();
-  for (const mock of [sdk.startRecording, sdk.sendChatMessage, sdk.listDevices, sdk.setDesktopAudioDevice]) {
+  for (const mock of [sdk.startRecording, sdk.sendChatMessage, sdk.listDevices, sdk.setDesktopAudioDevice, sdk.requestPermission]) {
     mock.mockReset();
   }
   invoke.mockImplementation(async (channel, request) => {
@@ -168,6 +169,24 @@ test('capabilities describe the bridge without calling native APIs', () => {
   expect(invoke).not.toHaveBeenCalled();
 });
 
+test.each(['accessibility', 'teams-automation', 'browser-automation', 'zoom-raw-media'] as const)(
+  'forwards requestable permission %s through client, preload, and main', async permission => {
+    await expect(client.requestPermission(permission)).resolves.toMatchObject({ success: true });
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.REQUEST_PERMISSION, permission);
+    expect(sdk.requestPermission).toHaveBeenCalledWith(permission);
+  }
+);
+
+test.each(['accessibility-teams', 'accessibility-zoom', 'accessibility-browser'] as const)(
+  'rejects status-only permission %s at the IPC boundary', async permission => {
+    await expect(invoke(IPC_CHANNELS.REQUEST_PERMISSION, permission)).resolves.toEqual({
+      success: false,
+      message: `${permission} is a status-only permission. Request accessibility instead.`,
+    });
+    expect(sdk.requestPermission).not.toHaveBeenCalled();
+  }
+);
+
 let nextSenderId = 1;
 function connectRenderer() {
   const rendererEvents = new EventEmitter();
@@ -191,6 +210,27 @@ function connectRenderer() {
   });
   return { rendererEvents, sender };
 }
+
+test('forwards platform accessibility status changes through IPC', () => {
+  const { sender } = connectRenderer();
+  const received = jest.fn();
+  const unsubscribe = client.addEventListener('permission-status', payload => {
+    const permission: PermissionType = payload.permission;
+    received(permission, payload.status, payload.granted);
+  });
+  const emit = sdk.addEventListener.mock.calls.find(([type]) => type === 'permission-status')![1];
+
+  for (const permission of ['accessibility-teams', 'accessibility-zoom', 'accessibility-browser'] as const) {
+    for (const status of ['denied', 'granted'] as const) {
+      const payload = { permission, status, granted: status === 'granted' };
+      emit(payload);
+      expect(sender.send).toHaveBeenLastCalledWith('recall-desktop:event:permission-status', payload);
+      expect(received).toHaveBeenLastCalledWith(permission, status, payload.granted);
+    }
+  }
+
+  unsubscribe();
+});
 
 test('forwards Zoom computer-audio connection changes through IPC and stops on unsubscribe', () => {
   const { rendererEvents, sender } = connectRenderer();

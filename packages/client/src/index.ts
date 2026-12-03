@@ -13,6 +13,7 @@ import type {
   SendChatMessageConfig,
   AudioDevice,
   AudioDeviceDirection,
+  RequestablePermissionType,
 } from './generated/preload';
 export type {
   RecallDesktopCapabilities,
@@ -20,6 +21,7 @@ export type {
   SendChatMessageConfig,
   AudioDevice,
   AudioDeviceDirection,
+  RequestablePermissionType,
 } from './generated/preload';
 import type {
   EventTypeToPayloadMap,
@@ -322,14 +324,15 @@ export class RecallDesktopClient {
 
   /**
    * Request a specific permission from the user
-   * On Windows, request browser-automation and teams-automation from a user action
-   * before a meeting and again after each SDK process start, including automatic restarts.
+   * On Windows, browser-automation and teams-automation grants are cached for the host
+   * app across SDK restarts. Request initial setup from a user action before a meeting.
    * Windows zoom-raw-media setup restarts Zoom; observe permission-status for its result.
+   * Platform accessibility statuses cannot be requested; request accessibility for setup.
    * @param permission The permission to request
    * @returns Promise resolving to permission request result
    * @throws Error if plugin is not available
    */
-  async requestPermission(permission: PermissionType): Promise<ApiResponse> {
+  async requestPermission(permission: RequestablePermissionType): Promise<ApiResponse> {
     if (!this.api) {
       throw new Error('Recall Desktop SDK plugin is not available. Make sure you are running in ToDesktop.');
     }
