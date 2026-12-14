@@ -133,6 +133,7 @@ export interface RecallDesktopCapabilities {
   sendChatMessage: boolean;
   listDevices: boolean;
   setDesktopAudioDevice: boolean;
+  forceRestart: boolean;
 }
 
 // SDK Events from Recall SDK (mirror upstream)
@@ -287,6 +288,11 @@ export type RequestablePermissionType = Exclude<
   PermissionType,
   "accessibility-teams" | "accessibility-zoom" | "accessibility-browser"
 >;
+
+export interface RequestPermissionOptions {
+  /** Allow Raw Media setup to restart the meeting app or browser during a call. Defaults to false. */
+  forceRestart?: boolean;
+}
 
 // API Response types
 export interface ApiResponse<T = any> {

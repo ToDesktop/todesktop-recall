@@ -114,9 +114,9 @@ await recallDesktop.startRecording(windowId, uploadToken, {
 
 Omitting `disableRawMedia`, or setting it to `false`, leaves Raw Media available when the workspace, platform, and permissions support it. It does not force Raw Media to activate. Read `rawMedia` on the `recording-started` event to determine which capture mode actually started.
 
-Google Meet on Windows ARM64 and x64 has full Raw Media support in Chrome and Microsoft Edge with SDK 2.0.46+. After initializing the SDK, your app must call `requestPermission("browser-automation")` from an explicit user action before the meeting. SDK 2.0.48+ remembers the grant for the host app across SDK restarts; with SDK 2.0.46–2.0.47, request it again after each SDK process start. Earlier SDK versions provided beta support in Chrome (2.0.43+) and Edge (2.0.45+) with an upstream opt-in feature flag.
+Google Meet on Windows ARM64 and x64 has full Raw Media support in Chrome and Microsoft Edge with SDK 2.0.46+. After initializing the SDK, call `requestPermission("browser-automation")` from an explicit user action to set up Raw Media. SDK 2.0.48+ remembers the grant for the host app across SDK restarts; with SDK 2.0.46–2.0.47, request it again after each SDK process start. Earlier SDK versions provided beta support in Chrome (2.0.43+) and Edge (2.0.45+) with an upstream opt-in feature flag.
 
-SDK 2.0.47+ also supports Raw Media for Zoom and Teams Desktop on Windows. Request `zoom-raw-media` or `teams-automation`, respectively, from an explicit user action before joining a meeting. See Permission Management below for setup requirements.
+SDK 2.0.47+ also supports Raw Media for Zoom and Teams Desktop on Windows. Request `zoom-raw-media` or `teams-automation`, respectively, from an explicit user action. See Permission Management below for setup requirements.
 
 Chat messages require an active Raw Media recording on a supported macOS Google Meet or Microsoft Teams setup, on Google Meet in Chrome or Microsoft Edge on Windows ARM64 or x64 (full support with SDK 2.0.46+), or on Zoom on Windows (SDK 2.0.47+):
 
@@ -175,13 +175,13 @@ The new methods and recording option require an updated installed plugin. A newe
 
 ```typescript
 const capabilities = recallDesktop.getCapabilities();
-// disableRawMedia, sendChatMessage, listDevices, setDesktopAudioDevice
+// disableRawMedia, sendChatMessage, listDevices, setDesktopAudioDevice, forceRestart
 console.log(capabilities);
 ```
 
 These flags describe the installed bridge only; they do not indicate OS support, granted permissions, or an active Raw Media recording. Missing capabilities are `false` on older plugins or outside ToDesktop.
 
-Existing calls such as `startRecording(windowId, uploadToken)` retain their arguments and behavior. When connected to an older plugin, new methods and an explicit `disableRawMedia` option return `{ success: false, message: ... }` asking for a plugin update. The client does not silently ignore the option. If no plugin is installed, recording and device methods continue to throw the existing plugin-unavailable error.
+Existing calls such as `startRecording(windowId, uploadToken)` retain their arguments and behavior. When connected to an older plugin, new methods and explicit `disableRawMedia` or `forceRestart` options return `{ success: false, message: ... }` asking for a plugin update. If no plugin is installed, recording and device methods continue to throw the existing plugin-unavailable error.
 
 ### Permission Management
 
@@ -205,15 +205,31 @@ const removePermissionListener = recallDesktop.addEventListener(
 removePermissionListener();
 ```
 
-You can also request `teams-automation`, `browser-automation`, and `zoom-raw-media` through `requestPermission()`. Request them only from an explicit user interaction before joining a meeting. These permissions cannot be requested through the SDK's `acquirePermissionsOnStartup` option and are not included in the plugin's startup permission requests.
+You can also request `teams-automation`, `browser-automation`, and `zoom-raw-media` through `requestPermission()`. Request them from an explicit user interaction. The SDK blocks setup that would restart the meeting app or browser during a call by default. These permissions cannot be requested through the SDK's `acquirePermissionsOnStartup` option and are excluded from the plugin's startup permission requests.
+
+With SDK 2.0.49+ on macOS and Windows, pass `{ forceRestart: true }` to allow any of these three setup requests during a call. Before passing the option, warn the user that the app or browser may restart, interrupt the recording, disconnect the meeting, and require them to rejoin. A browser restart can also affect other tabs and calls. Give the user a choice to proceed and call the method only after they confirm.
+
+```typescript
+// Run after the user confirms they want to proceed during the call.
+if (recallDesktop.getCapabilities().forceRestart) {
+  const result = await recallDesktop.requestPermission("zoom-raw-media", {
+    forceRestart: true,
+  });
+  if (!result.success) console.error(result.message);
+}
+```
+
+`forceRestart` defaults to `false`. OS consent and SDK setup verification still apply. If setup is already usable, the SDK leaves the app running.
 
 On Windows, request `browser-automation` to enable Google Meet Raw Media (SDK 2.0.46+) or `teams-automation` to enable Teams Desktop Raw Media (SDK 2.0.47+), even though Windows reports ordinary permission requests as granted. With SDK 2.0.48+, both grants are cached for the host app and restored across SDK restarts. Earlier versions require the relevant permission to be requested again after each SDK process start, including automatic restarts.
 
-The `zoom-raw-media` permission supports macOS with SDK 2.0.42+ and Windows with SDK 2.0.47+. Windows requires ARM64 or x64 Zoom with a supported proxy function. Windows setup exits and relaunches Zoom, so complete it before joining a meeting and observe `permission-status` for the actual setup result. On macOS, Zoom may also restart during setup.
+The `zoom-raw-media` permission supports macOS with SDK 2.0.42+ and Windows with SDK 2.0.47+. Windows requires ARM64 or x64 Zoom with a supported proxy function. Zoom may restart during setup on either platform. On Windows, observe `permission-status` for the actual setup result.
 
 Google Meet Raw Media on macOS no longer requires screen capture, system audio, or microphone permissions with SDK 2.0.47+.
 
-With SDK 2.0.48+ on macOS 27.3+, requesting `accessibility` opens **System & App Protection Override**. For first-time setup, use the add (+) button to select the host app, then grant **Allow Anytime** for each installed meeting platform and the default browser. The aggregate `accessibility` status is granted only when all installed platforms have the required access. The SDK also checks access for the relevant platform before starting a local (non-Raw-Media) recording. Startup permission requests that include `accessibility` can open the same settings page.
+With SDK 2.0.49+ on macOS, Google Meet, Teams Desktop, and Zoom Desktop can detect meetings and record via Raw Media without Accessibility permission. Teams Desktop and Zoom Desktop Raw Media also work without microphone, screen capture, or system audio permissions. Slack huddle recordings on macOS can also run without Accessibility permission.
+
+With SDK 2.0.48+ on macOS 27.3+, requesting `accessibility` opens **System & App Protection Override**. For first-time setup, use the add (+) button to select the host app, then grant **Allow Anytime** for each installed meeting platform and the default browser. The aggregate `accessibility` status is granted only when all installed platforms have the required access. Local recordings for Google Meet, Teams Desktop, and Zoom Desktop still require access for the meeting app or browser. Startup permission requests that include `accessibility` can open the same settings page.
 
 The `permission-status` event now includes `accessibility-teams`, `accessibility-zoom`, and `accessibility-browser` to report individual platform access; `accessibility-browser` tracks the default browser. These are observable statuses only: call `requestPermission("accessibility")` for setup. They report granted on earlier macOS releases and Windows. The exported `PermissionType` includes these statuses, while `RequestablePermissionType` excludes them and is used by `requestPermission()`. Direct IPC requests for these status-only values return an error with setup guidance.
 
@@ -322,6 +338,8 @@ Use `recallDesktop.addEventListener(eventType, callback)` to subscribe. Availabl
 - `log`, `network-status`
 - `zoom-computer-audio` (macOS, SDK 2.0.34+)
 
+With SDK 2.0.49+, an unexpected native SDK exit emits an `error` event with `type: "process"` on macOS and Windows. The plugin enables the SDK's automatic restart setting.
+
 The `zoom-computer-audio` event reports sustained changes to Zoom's computer-audio connection:
 
 ```typescript
@@ -352,7 +370,7 @@ Meeting windows from SDK 2.0.42+ may also include `process_name`: the hosting ap
 
 - `setConfig(config)` - Update plugin configuration
 - `getConfig()` - Get current configuration
-- `requestPermission(permission)` - Request specific permission
+- `requestPermission(permission, options?)` - Request a permission, optionally allowing a restart during Raw Media setup
 
 ## Development
 
@@ -374,6 +392,11 @@ Meeting windows from SDK 2.0.42+ may also include `process_name`: the hosting ap
   ```
 
   ## Changelog
+  - 1.3.27
+    - Updated `@recallai/desktop-sdk` from v2.0.48 to v2.0.49 in the plugin and client
+    - Added the `forceRestart` permission option and bridge capability for user-confirmed Raw Media setup during a meeting
+    - Documented reduced macOS permission requirements for Google Meet, Teams Desktop, and Zoom Desktop Raw Media and Slack huddle recordings
+    - Pulled in error reporting and automatic restart for previously unreported SDK exits, plus meeting detection and capture fixes on macOS and Windows
   - 1.3.26
     - Updated `@recallai/desktop-sdk` from v2.0.47 to v2.0.48 in the plugin and client
     - Added platform accessibility status types for macOS 27.3+ and a separate `RequestablePermissionType`; excluded status-only values from permission requests and startup options

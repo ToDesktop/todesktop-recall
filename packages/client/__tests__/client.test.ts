@@ -156,18 +156,20 @@ describe('RecallDesktopClient (smoke tests)', () => {
 describe('compatibility with older desktop plugins', () => {
   const originalWindow = (global as any).window;
   const startRecording = jest.fn();
+  const requestPermission = jest.fn();
   let client: ClientClass;
 
   beforeEach(() => {
     startRecording.mockReset().mockResolvedValue({ success: true, message: 'ok' });
-    (global as any).window = { todesktop: { recallDesktop: { startRecording } } };
+    requestPermission.mockReset().mockResolvedValue({ success: true, message: 'ok' });
+    (global as any).window = { todesktop: { recallDesktop: { startRecording, requestPermission } } };
     client = new ClientClass();
   });
   afterEach(() => { (global as any).window = originalWindow; });
 
   test('reports missing capabilities without requiring a new plugin method', () => {
     expect(client.getCapabilities()).toEqual({
-      disableRawMedia: false, sendChatMessage: false, listDevices: false, setDesktopAudioDevice: false,
+      disableRawMedia: false, sendChatMessage: false, listDevices: false, setDesktopAudioDevice: false, forceRestart: false,
     });
   });
 
@@ -190,10 +192,24 @@ describe('compatibility with older desktop plugins', () => {
     await expect(client.setDesktopAudioDevice(null, 'input')).resolves.toMatchObject(unsupported);
   });
 
+  test('preserves permission setup without options on an older plugin', async () => {
+    await expect(client.requestPermission('zoom-raw-media', {})).resolves.toMatchObject({ success: true });
+    expect(requestPermission).toHaveBeenCalledWith('zoom-raw-media');
+  });
+
+  test('requires the forceRestart capability even when an older bridge reports other capabilities', async () => {
+    (global as any).window.todesktop.recallDesktop.getCapabilities = () => ({ disableRawMedia: true });
+    expect(client.getCapabilities()).toMatchObject({ disableRawMedia: true, forceRestart: false });
+    await expect(client.requestPermission('zoom-raw-media', { forceRestart: true })).resolves.toMatchObject({
+      success: false, message: expect.stringContaining('Update the ToDesktop Recall plugin'),
+    });
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
   test('preserves missing-plugin behavior for the new methods', async () => {
     delete (global as any).window;
     client = new ClientClass();
-    expect(Object.values(client.getCapabilities())).toEqual([false, false, false, false]);
+    expect(Object.values(client.getCapabilities())).toEqual([false, false, false, false, false]);
     await expect(client.sendChatMessage({ windowId: 'window', message: 'hello' })).rejects.toThrow(/not available/);
     await expect(client.listDevices()).rejects.toThrow(/not available/);
     await expect(client.setDesktopAudioDevice(null, 'input')).rejects.toThrow(/not available/);

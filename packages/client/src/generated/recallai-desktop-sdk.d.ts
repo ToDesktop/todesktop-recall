@@ -64,7 +64,9 @@ export type EventTypeToPayloadMap = {
  * application and restored when the SDK process restarts.
  *
  * `teams-automation`, `browser-automation`, and `zoom-raw-media` enable Raw Media and must be requested from an
- * explicit user action before a meeting. They cannot be included in
+ * explicit user action. Request them before a meeting, or use
+ * {@link RequestPermissionOptions.forceRestart} after warning the user about the interruption.
+ * They cannot be included in
  * {@link RecallAiSdkConfig.acquirePermissionsOnStartup}.
  *
  * @see https://docs.recall.ai/docs/macos-permissions
@@ -534,6 +536,24 @@ export declare function listDevices(): Promise<AudioDevice[]>;
  * @throws On macOS, for an invalid device ID, or when the selection cannot be applied.
  */
 export declare function setDesktopAudioDevice(id: string | null, dir: AudioDeviceDirection): Promise<null>;
+/** Options for an explicit Desktop Recording SDK permission request. */
+export interface RequestPermissionOptions {
+    /**
+     * Allow raw-media setup to restart the meeting app or browser during an active meeting.
+     * Defaults to `false`. Applies to `zoom-raw-media`, `browser-automation`, and
+     * `teams-automation` on all supported platforms; ignored for other permissions.
+     *
+     * Use this to offer setup when the user's first meeting is detected instead of waiting for
+     * it to end. Before setting this to `true`, explain that setup may disconnect the call,
+     * interrupt recording, and require the user to rejoin, and let the user choose to proceed.
+     * A browser restart may also affect other tabs and calls. The integrating application
+     * must provide this education and confirmation UI.
+     *
+     * This only bypasses meeting guards for this request. It does not bypass OS consent or
+     * setup verification, and does not restart an app when setup is already usable.
+     */
+    forceRestart?: boolean;
+}
 /**
  * Requests or checks a Desktop Recording SDK permission.
  *
@@ -543,22 +563,33 @@ export declare function setDesktopAudioDevice(id: string | null, dir: AudioDevic
  * `browser-automation` and `teams-automation` enable their respective Raw Media paths and are
  * cached for the host application across SDK restarts.
  * On Windows, `zoom-raw-media` reports the actual setup result through `permission-status`.
- * Setup exits and relaunches Zoom, so request it before joining a meeting.
+ * Setup may exit and relaunch Zoom.
  * On macOS 27.3+, requesting accessibility opens System & App Protection Override.
  * The link includes the host app's bundle identifier when available so Settings can
  * select its entry. For first-time setup, use the add (+) button to select the host app.
  *
- * Request `teams-automation`, `browser-automation`, and `zoom-raw-media` only from an explicit user interaction and
- * before a meeting starts. Automation setup may restart Teams or the supported default browser and
+ * Request `teams-automation`, `browser-automation`, and `zoom-raw-media` only from an explicit
+ * user interaction. By default, disruptive setup is blocked during a meeting. These permissions
  * must not be requested through `acquirePermissionsOnStartup`.
  *
  * @param permission Permission to request.
+ * @param options Options for this request.
+ * @param options.forceRestart Defaults to `false`. Set to `true` to allow raw-media setup
+ * during a meeting, for example when onboarding a user at their first detected call. First
+ * educate the user that setup may restart their meeting app or browser, disconnect their call,
+ * interrupt recording, and require them to rejoin, and give them a choice to proceed.
+ * Browser restarts may affect other tabs and calls. The integrating application provides this
+ * warning and confirmation UI. Applies on all supported platforms and only to raw-media
+ * permissions; OS consent and setup verification still apply.
  * @returns `null` after the request is accepted.
  * @throws If the SDK is not running or the request cannot be delivered.
+ * @example
+ * // After the user agrees to interrupt their call to enable Raw Media:
+ * await RecallAiSdk.requestPermission('zoom-raw-media', { forceRestart: true });
  * @see https://docs.recall.ai/docs/macos-permissions
  * @see https://docs.recall.ai/docs/desktop-recording-sdk-raw-media
  */
-export declare function requestPermission(permission: Exclude<Permission, 'accessibility-teams' | 'accessibility-zoom' | 'accessibility-browser'>): Promise<null>;
+export declare function requestPermission(permission: Exclude<Permission, 'accessibility-teams' | 'accessibility-zoom' | 'accessibility-browser'>, options?: RequestPermissionOptions): Promise<null>;
 /**
  * Registers an in-process listener for a Desktop Recording SDK event.
  *

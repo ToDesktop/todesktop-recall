@@ -25,10 +25,15 @@ export interface RecallDesktopCapabilities {
 	sendChatMessage: boolean;
 	listDevices: boolean;
 	setDesktopAudioDevice: boolean;
+	forceRestart: boolean;
 }
 export type RecallSdkEventType = "recording-started" | "recording-ended" | "upload-progress" | "meeting-detected" | "meeting-updated" | "meeting-closed" | "sdk-state-change" | "error" | "provider-error" | "media-capture-status" | "participant-capture-status" | "compliance-message-status" | "permissions-granted" | "permission-status" | "realtime-event" | "shutdown" | "log" | "network-status" | "zoom-computer-audio";
 export type PermissionType = "accessibility" | "accessibility-teams" | "accessibility-zoom" | "accessibility-browser" | "screen-capture" | "microphone" | "system-audio" | "full-disk-access" | "teams-automation" | "browser-automation" | "zoom-raw-media";
 export type RequestablePermissionType = Exclude<PermissionType, "accessibility-teams" | "accessibility-zoom" | "accessibility-browser">;
+export interface RequestPermissionOptions {
+	/** Allow Raw Media setup to restart the meeting app or browser during a call. Defaults to false. */
+	forceRestart?: boolean;
+}
 export interface ApiResponse<T = any> {
 	success: boolean;
 	message: string;
@@ -128,13 +133,16 @@ export declare function setDesktopAudioDevice(id: string | null, direction: Audi
 /**
  * Request a specific permission from the user
  * On Windows, browser-automation and teams-automation grants are cached for the host
- * app across SDK restarts. Request initial setup from a user action before a meeting.
- * Windows zoom-raw-media setup restarts Zoom; observe permission-status for its result.
+ * app across SDK restarts. Request Raw Media setup from an explicit user action.
+ * Before enabling forceRestart during a call, warn that setup may interrupt the
+ * meeting and require the user to rejoin, then get their confirmation.
+ * Observe permission-status for the Windows zoom-raw-media setup result.
  * Platform accessibility statuses cannot be requested; request accessibility for setup.
  * @param permission The permission to request
+ * @param options Optional settings for Raw Media setup
  * @returns Promise resolving to permission request result
  */
-export declare function requestPermission(permission: RequestablePermissionType): Promise<ApiResponse>;
+export declare function requestPermission(permission: RequestablePermissionType, options?: RequestPermissionOptions): Promise<ApiResponse>;
 /**
  * Update plugin configuration
  * @param config Configuration updates
