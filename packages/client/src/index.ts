@@ -14,6 +14,7 @@ import type {
   AudioDevice,
   AudioDeviceDirection,
   RequestablePermissionType,
+  RequestPermissionOptions,
 } from './generated/preload';
 export type {
   RecallDesktopCapabilities,
@@ -22,6 +23,7 @@ export type {
   AudioDevice,
   AudioDeviceDirection,
   RequestablePermissionType,
+  RequestPermissionOptions,
 } from './generated/preload';
 import type {
   EventTypeToPayloadMap,
@@ -30,9 +32,11 @@ import type {
 } from './generated/recallai-desktop-sdk';
 
 // A web client can update before the installed desktop app does.
-type NewApiMethod = 'getCapabilities' | 'sendChatMessage' | 'listDevices' | 'setDesktopAudioDevice';
-type CompatibleRecallDesktopApi = Omit<RecallDesktopApi, NewApiMethod> &
-  Partial<Pick<RecallDesktopApi, NewApiMethod>>;
+type OptionalApiMethod = 'sendChatMessage' | 'listDevices' | 'setDesktopAudioDevice';
+type CompatibleRecallDesktopApi = Omit<RecallDesktopApi, OptionalApiMethod | 'getCapabilities'> &
+  Partial<Pick<RecallDesktopApi, OptionalApiMethod>> & {
+    getCapabilities?(): Partial<RecallDesktopCapabilities>;
+  };
 
 // Extend window interface for ToDesktop runtime
 declare global {
@@ -134,6 +138,7 @@ export class RecallDesktopClient {
       sendChatMessage: typeof this.api?.sendChatMessage === 'function',
       listDevices: typeof this.api?.listDevices === 'function',
       setDesktopAudioDevice: typeof this.api?.setDesktopAudioDevice === 'function',
+      forceRestart: capabilities?.forceRestart === true,
     };
   }
 
@@ -325,18 +330,30 @@ export class RecallDesktopClient {
   /**
    * Request a specific permission from the user
    * On Windows, browser-automation and teams-automation grants are cached for the host
-   * app across SDK restarts. Request initial setup from a user action before a meeting.
-   * Windows zoom-raw-media setup restarts Zoom; observe permission-status for its result.
+   * app across SDK restarts. Request Raw Media setup from an explicit user action.
+   * Before enabling forceRestart during a call, warn that setup may interrupt the
+   * meeting and require the user to rejoin, then get their confirmation.
+   * Observe permission-status for the Windows zoom-raw-media setup result.
    * Platform accessibility statuses cannot be requested; request accessibility for setup.
    * @param permission The permission to request
+   * @param options Optional settings for Raw Media setup
    * @returns Promise resolving to permission request result
    * @throws Error if plugin is not available
    */
-  async requestPermission(permission: RequestablePermissionType): Promise<ApiResponse> {
+  async requestPermission(
+    permission: RequestablePermissionType,
+    options?: RequestPermissionOptions
+  ): Promise<ApiResponse> {
     if (!this.api) {
       throw new Error('Recall Desktop SDK plugin is not available. Make sure you are running in ToDesktop.');
     }
-    return this.api.requestPermission(permission);
+    if (options?.forceRestart === undefined) {
+      return this.api.requestPermission(permission);
+    }
+    if (!this.getCapabilities().forceRestart) {
+      return this.unsupportedFeature('forceRestart');
+    }
+    return this.api.requestPermission(permission, options);
   }
 
   /**

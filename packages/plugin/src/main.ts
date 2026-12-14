@@ -23,6 +23,7 @@ import {
   ResumeRecordingRequest,
   UploadRecordingRequest,
   PermissionType,
+  RequestPermissionOptions,
   SdkInitOptions,
   PrepareDesktopAudioRecordingConfig,
   PrepareDesktopAudioResponse,
@@ -34,7 +35,7 @@ import { recallSdkStore, setPluginContext } from "./store";
 import RecallAiSdk from "@recallai/desktop-sdk";
 
 class RecallDesktopMain {
-  private version = "1.3.26";
+  private version = "1.3.27";
   private isInitialized = false;
   private subscriptions: Map<RecallSdkEventType, Map<number, number>> =
     new Map();
@@ -487,7 +488,11 @@ class RecallDesktopMain {
     // Request permission
     ipcMain.handle(
       IPC_CHANNELS.REQUEST_PERMISSION,
-      async (event, permission: PermissionType): Promise<ApiResponse> => {
+      async (
+        _event,
+        permission: PermissionType,
+        options?: RequestPermissionOptions
+      ): Promise<ApiResponse> => {
         try {
           if (
             permission === "accessibility-teams" ||
@@ -499,7 +504,21 @@ class RecallDesktopMain {
               message: `${permission} is a status-only permission. Request accessibility instead.`,
             };
           }
-          await RecallAiSdk.requestPermission(permission);
+          if (
+            options !== undefined &&
+            (options === null || typeof options !== "object" || Array.isArray(options))
+          ) {
+            return { success: false, message: "Permission options must be an object" };
+          }
+          const forceRestart = options?.forceRestart;
+          if (forceRestart !== undefined && typeof forceRestart !== "boolean") {
+            return { success: false, message: "forceRestart must be a boolean" };
+          }
+          if (forceRestart === undefined) {
+            await RecallAiSdk.requestPermission(permission);
+          } else {
+            await RecallAiSdk.requestPermission(permission, { forceRestart });
+          }
           return {
             success: true,
             message: `Permission request sent for ${permission}`,

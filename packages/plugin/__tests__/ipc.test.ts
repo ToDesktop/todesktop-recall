@@ -25,13 +25,13 @@ jest.mock('@recallai/desktop-sdk', () => ({
 
 const sdk = jest.mocked(RecallAiSdk);
 const invoke = jest.mocked(ipcRenderer.invoke);
-const handlers = new Map<string, (event: unknown, request?: unknown) => Promise<unknown>>();
+const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>();
 const originalWindow = (global as any).window;
 let client: RecallDesktopClient;
 
 beforeAll(async () => {
   jest.mocked(ipcMain.handle).mockImplementation((channel, handler) => {
-    handlers.set(channel, handler as (event: unknown, request?: unknown) => Promise<unknown>);
+    handlers.set(channel, handler as (event: unknown, ...args: unknown[]) => Promise<unknown>);
   });
   await recallDesktopMain.initialize();
 });
@@ -40,10 +40,10 @@ beforeEach(() => {
   for (const mock of [sdk.startRecording, sdk.sendChatMessage, sdk.listDevices, sdk.setDesktopAudioDevice, sdk.requestPermission]) {
     mock.mockReset();
   }
-  invoke.mockImplementation(async (channel, request) => {
+  invoke.mockImplementation(async (channel, ...args) => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error(`No handler for ${channel}`);
-    return handler({}, request);
+    return handler({}, ...args);
   });
   recallSdkStore.setSdkInitialized(true);
   (global as any).window = { todesktop: { recallDesktop: preload } };
@@ -164,7 +164,7 @@ test('new native methods require SDK initialization', async () => {
 
 test('capabilities describe the bridge without calling native APIs', () => {
   expect(client.getCapabilities()).toEqual({
-    disableRawMedia: true, sendChatMessage: true, listDevices: true, setDesktopAudioDevice: true,
+    disableRawMedia: true, sendChatMessage: true, listDevices: true, setDesktopAudioDevice: true, forceRestart: true,
   });
   expect(invoke).not.toHaveBeenCalled();
 });
@@ -186,6 +186,25 @@ test.each(['accessibility-teams', 'accessibility-zoom', 'accessibility-browser']
     expect(sdk.requestPermission).not.toHaveBeenCalled();
   }
 );
+
+test.each([
+  ['zoom-raw-media', true],
+  ['browser-automation', true],
+  ['teams-automation', true],
+  ['zoom-raw-media', false],
+] as const)('forwards %s with forceRestart=%s through client, preload, and main', async (permission, forceRestart) => {
+  expect(client.getCapabilities().forceRestart).toBe(true);
+  await expect(client.requestPermission(permission, { forceRestart })).resolves.toMatchObject({ success: true });
+  expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.REQUEST_PERMISSION, permission, { forceRestart });
+  expect(sdk.requestPermission).toHaveBeenCalledWith(permission, { forceRestart });
+});
+
+test('rejects a non-boolean forceRestart at the IPC boundary', async () => {
+  await expect(invoke(IPC_CHANNELS.REQUEST_PERMISSION, 'zoom-raw-media', { forceRestart: 'false' })).resolves.toEqual({
+    success: false, message: 'forceRestart must be a boolean',
+  });
+  expect(sdk.requestPermission).not.toHaveBeenCalled();
+});
 
 let nextSenderId = 1;
 function connectRenderer() {

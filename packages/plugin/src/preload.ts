@@ -24,6 +24,7 @@ import {
   ResumeRecordingRequest,
   UploadRecordingRequest,
   RequestablePermissionType,
+  RequestPermissionOptions,
   RecallSdkConfig,
   PrepareDesktopAudioRecordingConfig,
   PrepareDesktopAudioResponse,
@@ -158,14 +159,23 @@ export async function setDesktopAudioDevice(
 /**
  * Request a specific permission from the user
  * On Windows, browser-automation and teams-automation grants are cached for the host
- * app across SDK restarts. Request initial setup from a user action before a meeting.
- * Windows zoom-raw-media setup restarts Zoom; observe permission-status for its result.
+ * app across SDK restarts. Request Raw Media setup from an explicit user action.
+ * Before enabling forceRestart during a call, warn that setup may interrupt the
+ * meeting and require the user to rejoin, then get their confirmation.
+ * Observe permission-status for the Windows zoom-raw-media setup result.
  * Platform accessibility statuses cannot be requested; request accessibility for setup.
  * @param permission The permission to request
+ * @param options Optional settings for Raw Media setup
  * @returns Promise resolving to permission request result
  */
-export async function requestPermission(permission: RequestablePermissionType): Promise<ApiResponse> {
-  return ipcRenderer.invoke(IPC_CHANNELS.REQUEST_PERMISSION, permission);
+export async function requestPermission(
+  permission: RequestablePermissionType,
+  options?: RequestPermissionOptions
+): Promise<ApiResponse> {
+  if (options === undefined) {
+    return ipcRenderer.invoke(IPC_CHANNELS.REQUEST_PERMISSION, permission);
+  }
+  return ipcRenderer.invoke(IPC_CHANNELS.REQUEST_PERMISSION, permission, options);
 }
 
 /**
@@ -214,7 +224,7 @@ export function addEventListener(eventType: RecallSdkEventType, callback: (data:
  * @returns Plugin version string
  */
 export function getVersion(): string {
-  return '1.3.26';
+  return '1.3.27';
 }
 
 /**
@@ -227,6 +237,7 @@ export function getCapabilities(): RecallDesktopCapabilities {
     sendChatMessage: true,
     listDevices: true,
     setDesktopAudioDevice: true,
+    forceRestart: true,
   };
 }
 
